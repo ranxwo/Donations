@@ -27,8 +27,11 @@ input,select{font:inherit;width:100%;padding:10px;border:1px solid #FDBA74;borde
 .nv a{flex:1;text-align:center;padding:14px 0;font-size:15px}.nv a.on{color:#EA580C;font-weight:500;background:#FFEDD5}
 .bd{display:inline-block;border-radius:99px;padding:1px 10px;font-size:13px;font-weight:500}
 #toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#14532D;color:#fff;padding:10px 16px;border-radius:12px;display:none;z-index:9}
+.st{background:#FEF3C7;color:#78350F;padding:8px 14px;font-size:14px}.st.bad{background:#FEE2E2;color:#7F1D1D}
+textarea{font:inherit;width:100%;min-height:220px;padding:10px;border:1px solid #FDBA74;border-radius:10px}
+.mini{font:inherit;border:1px solid #FDBA74;background:#fff;border-radius:10px;padding:8px 12px}
 </style></head><body>
-<div id="app"></div><div id="toast"></div>
+<div id="sb"></div><div id="app"></div><div id="toast"></div>
 <script>
 const API=window.APP_API||'';
 const $=s=>document.querySelector(s),A=$('#app');
@@ -40,7 +43,8 @@ let U=JSON.parse(localStorage.bu||'null'),D=null,EV=null,tab='r',q='',zf='',todo
 
 async function api(o){
  if(!/^https:\/\/script\.google\.com\//.test(API))throw Error('ยังไม่ได้ตั้งค่า URL ของระบบ (ไฟล์ config.js)');
- let x,j;try{x=await(await fetch(API,{method:'POST',body:JSON.stringify({...o,user:U&&U.n,pin:U&&U.p})})).text()}catch(e){throw Error('ไม่มีอินเทอร์เน็ต')}
+ let x,j;const c=new AbortController(),t=setTimeout(()=>c.abort(),o.photo?90000:30000);
+ try{x=await(await fetch(API,{method:'POST',signal:c.signal,body:JSON.stringify({...o,user:U&&U.n,pin:U&&U.p})})).text()}catch(e){const er=Error('ไม่มีอินเทอร์เน็ต หรือสัญญาณอ่อน');er.net=1;throw er}finally{clearTimeout(t)}
  try{j=JSON.parse(x)}catch(e){throw Error('เชื่อมต่อระบบไม่ได้ ตรวจ URL ใน config.js และการเผยแพร่ Apps Script (ผู้มีสิทธิ์เข้าถึง: ทุกคน)')}
  if(j.error)throw Error(j.error);return j}
 function toast(h,ms=4000){const t=$('#toast');t.innerHTML=h;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',ms)}
@@ -52,32 +56,81 @@ async function login(){
  A.innerHTML='<div class="w"><h2 id="hn">เงินร่วมบุญ / ช่วยงาน</h2><select id="n"></select><input id="p" type="tel" inputmode="numeric" placeholder="PIN" style="margin-top:10px"><button class="bt" onclick="go()">เข้าใช้งาน</button><p style="text-align:center"><a href="public.html">ลูกบ้านดูยอดเงินร่วมบุญ (ไม่ต้องเข้าสู่ระบบ)</a></p></div>';setApp(cap());
  try{const j=await api({act:'staff'});setApp(j.app);$('#n').innerHTML=j.staff.map(s=>`<option>${esc(s)}</option>`).join('')}catch(e){alert(e.message)}}
 async function go(){try{const n=$('#n').value,p=$('#p').value;U={n,p};const j=await api({act:'login'});U.r=j.role;U.z=j.zone;localStorage.bu=JSON.stringify(U);load()}catch(e){alert(e.message);U=null}}
-function lo(){localStorage.removeItem('bu');U=null;login()}
+function lo(){const n=Q().filter(x=>x.n==U.n).length;if(n&&!confirm('ยังมี '+n+' รายการรอส่งเข้าระบบ ต้องเข้าด้วยชื่อเดิมจึงจะส่งได้ ออกเลยไหม?'))return;localStorage.removeItem('bu');U=null;D=RAW=null;bar();login()}
+
+/* ---------- ออฟไลน์: เก็บข้อมูลล่าสุดไว้ในเครื่อง และคิวรายการรอส่ง ---------- */
+let RAW=null,OFF=false,SC='home',busy=null;
+const ls=(k,v)=>{if(v===undefined){try{return JSON.parse(localStorage[k]||'null')}catch(e){return null}}localStorage[k]=JSON.stringify(v)};
+const Q=()=>ls('bq')||[],F=()=>ls('bf')||[];
+function apply(){
+ D=JSON.parse(JSON.stringify(RAW));D.ST=D.ST||[];
+ Q().filter(x=>x.n==U.n).forEach(({o})=>{
+  if(o.act=='gps'){const h=D.H.find(h=>h.id==o.hid);if(h)h.gps=o.gps;return}
+  const e=D.E.find(e=>e.id==o.event),h=D.H.find(h=>h.id==o.hid);
+  let g=e&&e.kind=='walk'&&o.hid?D.G.find(g=>g.event==o.event&&g.hid==o.hid):D.G.find(g=>g.cid==o.cid);
+  const t=new Date(o.at),p=n=>String(n).padStart(2,'0');
+  if(!g){g={gid:'local-'+o.cid,event:o.event,hid:o.hid||'',donor:o.donor||'',zone:h?h.zone:'',by:U.n,hand:U.r=='admin'&&o.status=='ร่วม'?'ตรง':'',date:t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+' '+p(t.getHours())+':'+p(t.getMinutes())};D.G.push(g)}
+  Object.assign(g,{amount:o.status=='ร่วม'?+o.amount:0,status:o.status,pending:1,cid:o.cid});
+ })}
+function bar(){
+ const b=$('#sb');if(!U){b.innerHTML='';return}
+ const n=Q().filter(x=>x.n==U.n).length,f=F().filter(x=>x.n==U.n);
+ b.innerHTML=(OFF||n?`<div class="st">${OFF?'ออฟไลน์ (ข้อมูลล่าสุดที่เคยโหลด) · ':''}${n?'รอส่งเข้าระบบ '+n+' รายการ':'บันทึกได้ จะส่งเมื่อมีเน็ต'} <u onclick="flush(1)">ส่งตอนนี้</u></div>`:'')+
+ (f.length?`<div class="st bad" onclick="failView()">มี ${f.length} รายการที่ระบบไม่รับ กดเพื่อดู</div>`:'')}
+async function rl(){RAW=await api({act:'data'});OFF=false;try{ls('bd_'+U.n,RAW)}catch(e){}apply();bar()}
 async function load(){
  A.innerHTML='<div class="w">กำลังโหลด…</div>';
- try{D=await api({act:'data'});setApp(D.S);home()}catch(e){alert(e.message);A.innerHTML='<div class="w"><button class="bt" onclick="load()">ลองใหม่</button><button class="bt s" onclick="lo()">เปลี่ยนผู้ใช้</button></div>'}}
-async function rl(){D=await api({act:'data'})}
+ try{await rl();setApp(D.S);home();flush()}catch(e){
+  const c=ls('bd_'+U.n);
+  if(e.net&&c){RAW=c;OFF=true;apply();bar();home();return}
+  alert(e.message);A.innerHTML='<div class="w"><button class="bt" onclick="load()">ลองใหม่</button><button class="bt s" onclick="lo()">เปลี่ยนผู้ใช้</button></div>'}}
+function enqueue(o){const q=Q();q.push({n:U.n,o:{...o,cid:o.cid||cid(),at:Date.now()}});ls('bq',q);apply();bar()}
+// ส่งคิวทีละรายการ รายการจะออกจากคิวเมื่อระบบตอบรับแล้วเท่านั้น
+function flush(manual){
+ if(busy)return busy;
+ return busy=(async()=>{
+  let sent=0;
+  while(U&&RAW){
+   const it=Q().find(x=>x.n==U.n);if(!it)break;
+   let err=null;
+   try{await api(it.o)}catch(e){err=e}
+   if(err&&(err.net||/PIN|ไม่ว่าง/.test(err.message))){OFF=!!err.net;if(manual)alert(err.message);break}
+   ls('bq',Q().filter(x=>x.o.cid!=it.o.cid));OFF=false;
+   if(err){const f=F();f.push({...it,err:err.message});ls('bf',f)}else sent++;
+  }
+  if(U&&RAW){if(sent||(manual&&!OFF)){try{await rl();if(SC=='ev'&&tab!='a')evView();else if(SC=='home')home()}catch(e){if(e.net)OFF=true;apply()}}else apply();bar()}
+ })().finally(()=>busy=null)}
+function failView(){
+ SC='form';const f=F().filter(x=>x.n==U.n),hn=o=>{const h=D.H.find(x=>x.id==o.hid);return h?h.no+' '+h.name:o.donor||''};
+ A.innerHTML=hdr('รายการที่ระบบไม่รับ','',1)+'<div class="w">'+(f.map(x=>{const e=D.E.find(e=>e.id==x.o.event);return`<div class="cd" style="margin-bottom:8px"><b>${esc(hn(x.o))}</b><br><small>${esc(e?e.name:'')} · ${esc(x.o.status||'พิกัด')} ${x.o.amount?fm(x.o.amount)+' บาท':''}</small><p style="color:#B91C1C">${esc(x.err)}</p><button class="mini" onclick="fDo('${x.o.cid}',1)">ส่งใหม่</button> <button class="mini" onclick="fDo('${x.o.cid}',0)">ทิ้งรายการ</button></div>`}).join('')||'<p>ไม่มี</p>')+'</div>'}
+function fDo(c,again){
+ const x=F().find(x=>x.o.cid==c);if(!x)return;
+ if(!again&&!confirm('ทิ้งรายการนี้? ถ้ารับเงินมาแล้วให้จดไว้หรือแจ้งผู้ใหญ่บ้านก่อน'))return;
+ ls('bf',F().filter(x=>x.o.cid!=c));if(again){const q=Q();q.push({n:x.n,o:x.o});ls('bq',q);flush(1).then(failView)}apply();bar();failView()}
+addEventListener('online',()=>flush());addEventListener('offline',()=>{OFF=true;bar()});setInterval(()=>{if(Q().length)flush()},30000);
+
 const hdr=(t,s,b)=>`<div class="hd">${b?'<small onclick="home()" style="text-decoration:underline">‹ กิจกรรมทั้งหมด</small><br>':''}<b>${esc(t)}</b>${s?'<small>'+s+'</small><br>':''}<small>${esc(U.n)}${U.r=='admin'?' (ผู้ใหญ่บ้าน)':U.z?' · โซน '+esc(U.z):''} · <u onclick="lo()">ออก</u></small></div>`;
 const ev=()=>D.E.find(e=>e.id==EV);
 const kindT=e=>e.kind=='walk'?'เดินเก็บ':'รับเงินร่วมบุญ';
 
 /* ---------- รายการกิจกรรม ---------- */
 function home(){
- EV=null;q='';
+ EV=null;q='';SC='home';bar();
  const E=D.E.slice().sort((a,b)=>(a.status=='open'?0:1)-(b.status=='open'?0:1)||(a.created<b.created?1:-1));
- A.innerHTML=hdr(D.S.name,'')+`<div class="w">${U.r=='admin'?'<button class="bt" style="margin:0 0 10px" onclick="evNew()">＋ สร้างกิจกรรมใหม่</button>':''}`+
+ A.innerHTML=hdr(D.S.name,'')+`<div class="w">${U.r=='admin'?'<button class="bt" style="margin:0 0 10px" onclick="evNew()">＋ สร้างกิจกรรมใหม่</button><button class="bt s" style="margin:0 0 10px" onclick="houses()">จัดการบ้านและโซน</button>':''}`+
  (E.map(e=>{const g=D.G.filter(x=>x.event==e.id&&x.status=='ร่วม'&&x.amount>0);
   return`<div class="it ${e.status=='open'?'':'ok'}" onclick="openEv('${e.id}')"><div><b>${esc(e.name)}</b><br><small>${kindT(e)} · ${e.status=='open'?'เปิดรับ':'ปิดรับแล้ว'}${e.host?' · '+esc(e.host):''}</small></div><div style="text-align:right"><b>${fm(sum(g))}</b><br><small>${g.length} ราย</small></div></div>`}).join('')||'<p>ยังไม่มีกิจกรรม</p>')+
  `<p style="text-align:center"><a href="public.html">หน้าสำหรับลูกบ้านดูยอด</a></p></div>`}
-function openEv(id){EV=id;tab='r';q='';zf='';WS=null;evView()}
-function nav(){return`<div class="nv">${[['r','บันทึก'],['s','ส่งเงิน'],['m','สรุป']].concat(U.r=='admin'?[['a','จัดการ']]:[]).map(t=>`<a class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';q='';evView()">${t[1]}</a>`).join('')}</div>`}
+function openEv(id){EV=id;tab='r';q='';zf='';WS=null;skip=[];editOrder=0;evView()}
+function nav(){return`<div class="nv">${[['r','บันทึก']].concat(ev().kind=='walk'?[['p','แผนเดิน']]:[],[['s','ส่งเงิน'],['m','สรุป']]).concat(U.r=='admin'?[['a','จัดการ']]:[]).map(t=>`<a class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';q='';evView()">${t[1]}</a>`).join('')}</div>`}
 function evView(){
- const e=ev();
+ const e=ev();SC='ev';
  A.innerHTML=hdr(e.name,kindT(e)+(e.mode=='fixed'?' · บ้านละ '+e.amount+' บาท':' · ตามกำลังศรัทธา')+(e.status=='open'?'':' · ปิดรับแล้ว'),1)+'<div class="w" id="B"></div>'+nav();
- ({r:viewR,s:viewS,m:viewM,a:viewA})[tab]()}
+ ({r:viewR,p:viewP,s:viewS,m:viewM,a:viewA})[tab]()}
 
 /* ---------- สร้างกิจกรรม (ผู้ใหญ่บ้าน) ---------- */
 function evNew(){
+ SC='form';
  A.innerHTML=hdr('สร้างกิจกรรมใหม่','')+`<div class="w"><div class="cd"><p>ชื่อกิจกรรม</p><input id="en" placeholder="เช่น ช่วยงานศพ นายสมชาย / ทอดผ้าป่าสร้างศาลา">
  <p>วิธีเก็บ</p><select id="ek" onchange="$('#em').value=this.value=='walkin'?'free':'fixed'"><option value="walk">เดินเก็บ (ผู้เก็บเข้าหาลูกบ้าน เช่น งานศพ)</option><option value="walkin">รับเงินร่วมบุญ (ลูกบ้านเข้าหา)</option></select>
  <p>ยอด</p><select id="em"><option value="fixed">ยอดตายตัวต่อบ้าน</option><option value="free">ตามกำลังศรัทธา</option></select>
@@ -104,17 +157,22 @@ function wl(){
  $('#L').innerHTML=L.map(h=>{const g=gOf(h),b=!g?'<span class="bd" style="background:#FEF3C7;color:#78350F">ยังไม่ได้เก็บ</span>':g.status=='ร่วม'?`<span class="bd" style="background:#DCFCE7;color:#14532D">✓ ร่วม ${fm(g.amount)}</span>`:g.status=='ไม่ร่วม'?'<span class="bd" style="background:#E5E7EB;color:#374151">ไม่ร่วม</span>':'<span class="bd" style="background:#FFEDD5;color:#7C2D12">ไม่อยู่ ไปใหม่</span>';
   return`<div class="it ${g?(g.status=='ร่วม'?'ok':g.status=='ไม่ร่วม'?'no':''):''}" onclick="hs('${h.id}')"><div><b>${esc(h.no)}  ${esc(h.name)}</b><br><small>โซน ${esc(h.zone)||'-'}${h.std?' · ประจำบ้าน: '+esc(h.std):''}</small></div>${b}</div>`}).join('')||'<p>ไม่พบรายชื่อ</p>'}
 function hs(id){
- const h=D.H.find(x=>x.id==id),g=gOf(h),e=ev();WS=h;
- $('#B').innerHTML=`<div class="cd"><span class="ch" onclick="viewR()">‹ กลับ</span><h2 style="margin:4px 0">${esc(h.name)}</h2><small>บ้านเลขที่ ${esc(h.no)} · โซน ${esc(h.zone)||'-'}${h.std?' · ประจำบ้าน: '+esc(h.std):''}</small>
+ const h=D.H.find(x=>x.id==id),g=gOf(h),e=ev();WS=h;SC='form';
+ $('#B').innerHTML=`<div class="cd"><span class="ch" onclick="evView()">‹ กลับ</span><h2 style="margin:4px 0">${esc(h.name)}</h2><small>บ้านเลขที่ ${esc(h.no)} · โซน ${esc(h.zone)||'-'}${h.std?' · ประจำบ้าน: '+esc(h.std):''}</small>
  ${g?`<p style="background:#FEF3C7;padding:8px;border-radius:10px">บันทึกไว้แล้ว: ${esc(g.status)}${g.amount?' '+fm(g.amount)+' บาท':''}${g.hand&&g.hand!='ตรง'?' (ส่งผู้ใหญ่บ้านแล้ว แก้ไม่ได้)':''}</p>`:''}
- <p>จำนวนเงิน (บาท)</p><input id="am" type="number" inputmode="numeric" value="${g&&g.amount?g.amount:(e.mode=='fixed'?e.amount:'')}"></div>
- <button class="bt" onclick="gs('ร่วม')">ร่วม — บันทึกรับเงิน</button><button class="bt s" onclick="gs('ไม่ร่วม')">ไม่ร่วม</button><button class="bt s" onclick="gs('ไม่อยู่')">ไม่อยู่ ไปใหม่</button>${g&&canVoid(g)?`<button class="bt r" onclick="gv('${g.gid}')">ลบรายการนี้</button>`:''}`}
+ <p>จำนวนเงิน (บาท)</p><input id="am" type="number" inputmode="numeric" value="${g&&g.amount?g.amount:(e.mode=='fixed'?e.amount:'')}"><p style="margin-bottom:0">${h.gps?`<a href="${nav1(h)}" target="_blank" rel="noopener">นำทางไปบ้านนี้</a> · `:''}<u onclick="mark('${h.id}')">${h.gps?'บันทึกพิกัดใหม่':'บันทึกพิกัดบ้านนี้ (ยืนหน้าบ้าน)'}</u></p></div>
+ <button class="bt" onclick="gs('ร่วม')">ร่วม — บันทึกรับเงิน</button><button class="bt s" onclick="gs('ไม่ร่วม')">ไม่ร่วม</button><button class="bt s" onclick="gs('ไม่อยู่')">ไม่อยู่ ไปใหม่</button>${g&&canVoid(g)&&(!g.pending||g.gid.startsWith('local-'))?`<button class="bt r" onclick="gv('${g.gid}')">ลบรายการนี้</button>`:''}`}
 async function gs(st){
  const a=$('#am').value;if(st=='ร่วม'&&!(+a>0))return alert('ใส่จำนวนเงิน');
- try{await api({act:'gift',event:EV,hid:WS.id,amount:a,status:st,cid:cid()});await rl();q='';viewR();toast(st=='ร่วม'?'บันทึกรับเงิน '+fm(a)+' บาท ✓':'บันทึกแล้ว: '+st)}catch(e){alert(e.message)}}
+ const c=cid();enqueue({act:'gift',event:EV,hid:WS.id,amount:a,status:st,cid:c});q='';evView();
+ toast(st=='ร่วม'?'บันทึกรับเงิน '+fm(a)+' บาท ✓':'บันทึกแล้ว: '+st);flush()}
 async function gv(gid){
  if(!confirm('ลบรายการนี้?'))return;
- try{await api({act:'void',gid});await rl();viewR();toast('ลบแล้ว')}catch(e){alert(e.message)}}
+ if(gid.startsWith('local-')){
+  if(busy)await busy;
+  const c=gid.slice(6);if(Q().some(x=>x.o.cid==c)){ls('bq',Q().filter(x=>x.o.cid!=c));apply();bar();evView();return toast('ลบแล้ว')}
+  const g=D.G.find(g=>g.cid==c);if(g)gid=g.gid;else return alert('รายการถูกส่งเข้าระบบแล้ว เปิดรายการอีกครั้งเพื่อลบ')}
+ try{await api({act:'void',gid});await rl();evView();toast('ลบแล้ว')}catch(e){alert(e.message)}}
 
 function walkin(){
  WS=null;
@@ -126,10 +184,10 @@ function wpick(id){WS=D.H.find(h=>h.id==id);$('#hq').value=WS.name;wq()}
 async function wsave(){
  const a=$('#am').value,t=$('#hq').value.trim();
  if(!WS&&!t)return alert('เลือกบ้านหรือพิมพ์ชื่อผู้ร่วมบุญ');if(!(+a>0))return alert('ใส่จำนวนเงิน');
- try{await api({act:'gift',event:EV,hid:WS?WS.id:'',donor:WS?'':t,amount:a,status:'ร่วม',note:$('#nt').value,cid:cid()});await rl();walkin();toast('บันทึกรับเงิน '+fm(a)+' บาท ✓')}catch(e){alert(e.message)}}
+ enqueue({act:'gift',event:EV,hid:WS?WS.id:'',donor:WS?'':t,amount:a,status:'ร่วม',note:$('#nt').value});walkin();toast('บันทึกรับเงิน '+fm(a)+' บาท ✓');flush()}
 function wlst(){
  const L=D.G.filter(g=>g.event==EV&&g.status=='ร่วม'&&(U.r=='admin'||g.by==U.n)).sort((a,b)=>a.date<b.date?1:-1).slice(0,30),hn=id=>{const h=D.H.find(x=>x.id==id);return h?h.name:''};
- $('#WL').innerHTML=L.map(g=>`<div class="it ok"><div><b>${esc(g.hid?hn(g.hid):g.donor)}</b><br><small>${fd(g.date)} · ${esc(g.by)}${g.hand&&g.hand!='ตรง'?' · ส่งแล้ว':''}</small></div><div style="text-align:right"><b>${fm(g.amount)}</b>${canVoid(g)?`<br><u onclick="gv('${g.gid}')">ลบ</u>`:''}</div></div>`).join('')||'<p>ยังไม่มีรายการ</p>'}
+ $('#WL').innerHTML=L.map(g=>`<div class="it ok"><div><b>${esc(g.hid?hn(g.hid):g.donor)}</b><br><small>${fd(g.date)} · ${esc(g.by)}${g.hand&&g.hand!='ตรง'?' · ส่งแล้ว':''}${g.pending?' · รอส่งเข้าระบบ':''}</small></div><div style="text-align:right"><b>${fm(g.amount)}</b>${canVoid(g)&&(!g.pending||g.gid.startsWith('local-'))?`<br><u onclick="gv('${g.gid}')">ลบ</u>`:''}</div></div>`).join('')||'<p>ยังไม่มีรายการ</p>'}
 
 /* ---------- ส่งเงิน / ยืนยันรับ ---------- */
 function viewS(){
@@ -139,6 +197,8 @@ function viewS(){
  (hs.map(h=>`<div class="it ${h.status=='confirmed'?'ok':''}"><div><b>${fm(h.amount)} บาท</b> (${h.count} ราย)<br><small>${fd(h.sent)}</small></div><div style="text-align:right"><span class="bd" style="background:${h.status=='confirmed'?'#DCFCE7;color:#14532D':'#FEF3C7;color:#78350F'}">${h.status=='confirmed'?'ผู้ใหญ่บ้านรับแล้ว':'รอผู้ใหญ่บ้านยืนยัน'}</span>${h.status=='confirmed'&&h.actual!=h.amount?`<br><small>รับจริง ${fm(h.actual)}</small>`:''}</div></div>`).join('')||'<p>ยังไม่เคยส่ง</p>')}
 async function sendH(){
  const mine=D.G.filter(g=>g.event==EV&&g.by==U.n&&g.status=='ร่วม'&&!g.hand&&g.amount>0);
+ await flush();
+ if(Q().some(x=>x.n==U.n&&x.o.event==EV))return alert('ยังมีรายการรอส่งเข้าระบบ ต้องมีเน็ตก่อนจึงส่งเงินได้');
  if(!confirm('ส่งเงิน '+fm(sum(mine))+' บาท ('+mine.length+' รายการ) ให้ผู้ใหญ่บ้านใช่ไหม?\nส่งแล้วแก้รายการเหล่านี้ไม่ได้'))return;
  try{await api({act:'send',event:EV});await rl();viewS();toast('ส่งเงินแล้ว รอผู้ใหญ่บ้านยืนยัน ✓',6000)}catch(e){alert(e.message)}}
 function adminHO(){
@@ -168,20 +228,106 @@ function viewM(){
 
 /* ---------- จัดการ (ผู้ใหญ่บ้าน) ---------- */
 function viewA(){
- const e=ev(),dl=D.DL.filter(x=>x.event==EV),bal=cbal();
+ const e=ev(),dl=D.DL.filter(x=>x.event==EV),bal=cbal();PH='';
  $('#B').innerHTML=`<div class="cd"><small>เงินที่ผู้ใหญ่บ้านถืออยู่ของกิจกรรมนี้</small><div style="font-size:34px;font-weight:500">${fm(bal)} บาท</div></div>
- <div class="cd" style="margin-top:10px"><h3 style="margin:0 0 6px">มอบเจ้าภาพ</h3><p>จำนวนเงิน (บาท)</p><input id="da" type="number" inputmode="numeric" value="${bal||''}"><p>ผู้รับ / เจ้าภาพ</p><input id="dh" value="${esc(e.host)}"><p>หมายเหตุ</p><input id="dn"></div><button class="bt" onclick="dv()">บันทึกมอบเจ้าภาพ</button>`+
- (dl.length?'<h3>มอบแล้ว</h3>'+dl.map(d=>`<div class="rw"><span>${fd(d.date)} · ${esc(d.host)}${d.note?' · '+esc(d.note):''}</span><b>${fm(d.amount)}</b></div>`).join(''):'')+
+ <div class="cd" style="margin-top:10px"><h3 style="margin:0 0 6px">มอบเจ้าภาพ</h3><p>จำนวนเงิน (บาท)</p><input id="da" type="number" inputmode="numeric" value="${bal||''}"><p>ผู้รับ / เจ้าภาพ</p><input id="dh" value="${esc(e.host)}"><p>หมายเหตุ</p><input id="dn"><p>รูปหลักฐานตอนมอบ (ถ้ามี)</p><input id="df" type="file" accept="image/*" capture="environment" onchange="pick(this)"><img id="dp" alt="" style="max-width:100%;border-radius:10px;margin-top:8px;display:none"></div><button class="bt" id="db" onclick="dv()">บันทึกมอบเจ้าภาพ</button>`+
+ (dl.length?'<h3>มอบแล้ว</h3>'+dl.map(d=>`<div class="rw"><span>${fd(d.date)} · ${esc(d.host)}${d.note?' · '+esc(d.note):''}</span><b>${fm(d.amount)}</b></div>${d.photo?`<u onclick="seePhoto('${d.did}',this)">ดูรูปหลักฐาน</u>`:''}`).join(''):'')+
+ `<h3>เสียงตามสาย</h3><button class="bt s" onclick="ann()">ข้อความประกาศสำเร็จรูป</button>`+
  `<h3>การแสดงให้ลูกบ้านดู</h3><div class="cd"><label style="display:block"><input type="checkbox" style="width:auto" ${e.public!='N'?'checked':''} onchange="tp(this.checked)"> แสดงในหน้าลูกบ้าน (ไม่ต้องเข้าสู่ระบบ)</label><p style="margin-bottom:0"><a href="public.html#${EV}" target="_blank">เปิดหน้าลูกบ้าน</a></p></div>
  <h3>สถานะกิจกรรม</h3>`+(e.status=='open'?'<button class="bt s" onclick="cl(0)">ปิดรับเงิน (สรุปยอดรวม)</button>':'<button class="bt" onclick="cl(1)">เปิดรับเงินอีกครั้ง</button>')}
 async function dv(){
  const a=+$('#da').value;if(!(a>0))return alert('ใส่จำนวนเงินที่มอบ');
  if(!confirm('บันทึกมอบเจ้าภาพ '+fm(a)+' บาท ใช่ไหม?'))return;
- try{await api({act:'deliver',event:EV,amount:a,host:$('#dh').value,note:$('#dn').value});await rl();viewA();toast('บันทึกมอบเจ้าภาพแล้ว ✓')}catch(e){alert(e.message)}}
+ const b=$('#db');b.disabled=true;b.textContent='กำลังบันทึก…';
+ try{await api({act:'deliver',event:EV,amount:a,host:$('#dh').value,note:$('#dn').value,photo:PH});await rl();viewA();toast('บันทึกมอบเจ้าภาพแล้ว ✓')}catch(e){b.disabled=false;b.textContent='บันทึกมอบเจ้าภาพ';alert(e.net?e.message+' ตรวจรายการ "มอบแล้ว" ก่อนกดบันทึกซ้ำ':e.message)}}
 async function cl(open){
  if(!confirm(open?'เปิดรับเงินของกิจกรรมนี้อีกครั้ง?':'ปิดรับเงินของกิจกรรมนี้? (เปิดรับใหม่ได้ภายหลัง)'))return;
  try{await api({act:'close',event:EV,v:open?'open':'closed'});await rl();evView();toast(open?'เปิดรับเงินแล้ว':'ปิดรับเงินแล้ว')}catch(e){alert(e.message)}}
 async function tp(on){try{await api({act:'pub',event:EV,v:on?'Y':'N'});await rl();toast(on?'แสดงในหน้าลูกบ้านแล้ว':'ซ่อนจากหน้าลูกบ้านแล้ว')}catch(e){alert(e.message)}}
 
+/* ---------- รูปหลักฐาน ---------- */
+let PH='';
+function pick(i){
+ const f=i.files[0];PH='';if(!f)return;const im=new Image(),u=URL.createObjectURL(f);
+ im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',.75);PH=d.split(',')[1];$('#dp').src=d;$('#dp').style.display='block';URL.revokeObjectURL(u)};
+ im.onerror=()=>{alert('เปิดรูปนี้ไม่ได้ ลองถ่ายใหม่');i.value=''};im.src=u}
+async function seePhoto(did,el){el.textContent='กำลังโหลด…';try{const j=await api({act:'photo',did}),m=new Image();m.src='data:image/jpeg;base64,'+j.photo;m.style.cssText='max-width:100%;border-radius:10px';el.replaceWith(m)}catch(e){el.textContent='ดูรูปหลักฐาน';alert(e.message)}}
+
+/* ---------- แผนเดินของผู้เก็บ ---------- */
+let skip=[],editOrder=0,HERE=null,OL=[];
+const nav1=h=>'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+encodeURIComponent(h.gps);
+const byRoute=(a,b)=>String(a.zone).localeCompare(b.zone)||(a.seq||1e9)-(b.seq||1e9)||String(a.no).localeCompare(b.no,'th',{numeric:true});
+const dist=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*Math.cos(a[0]*Math.PI/180))*111000;
+const ll=h=>h.gps.split(',').map(Number);
+function near(L){let p=HERE,r=L.filter(h=>h.gps),o=[];while(r.length){r.sort((a,b)=>dist(p,ll(a))-dist(p,ll(b)));const h=r.shift();o.push(h);p=ll(h)}return o.concat(L.filter(h=>!h.gps))}
+const where=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude,p.coords.accuracy]),()=>no(Error('อ่านตำแหน่งไม่ได้ เปิด GPS และอนุญาตตำแหน่งให้เว็บนี้')),{enableHighAccuracy:true,timeout:15000}):no(Error('เครื่องนี้ไม่รองรับ GPS')));
+async function fromHere(){if(HERE){HERE=null;return viewP()}try{HERE=await where();viewP()}catch(e){alert(e.message)}}
+async function mark(id){try{const p=await where();if(p[2]>50&&!confirm('สัญญาณ GPS คลาดเคลื่อนประมาณ '+Math.round(p[2])+' เมตร บันทึกเลยไหม?'))return;enqueue({act:'gps',hid:id,gps:p[0].toFixed(6)+','+p[1].toFixed(6)});hs(id);toast('บันทึกพิกัดแล้ว ✓');flush()}catch(e){alert(e.message)}}
+function viewP(){
+ if(ev().status!='open'){$('#B').innerHTML='<div class="cd">กิจกรรมนี้ปิดรับแล้ว</div>';return}
+ const zs=[...new Set(myH().map(h=>h.zone))].sort();if(editOrder&&!zf)zf=zs[0]||'';
+ const all=myH().filter(h=>!zf||h.zone==zf).sort(byRoute),chips=zs.length>1?`<div>${(editOrder?zs:['',...zs]).map(z=>`<span class="ch ${zf==z?'on':''}" onclick="zf='${z}';OL=[];viewP()">${z?'โซน '+esc(z):'ทั้งหมด'}</span>`).join('')}</div>`:'';
+ if(editOrder){
+  if(!OL.length)OL=all.map(h=>h.id);
+  $('#B').innerHTML=chips+'<p>เรียงตามลำดับที่จะเดิน แล้วกดบันทึก</p>'+OL.map((id,i)=>{const h=D.H.find(x=>x.id==id);return`<div class="it"><div>${i+1}. <b>${esc(h.no)} ${esc(h.name)}</b></div><div style="white-space:nowrap"><button class="mini" onclick="mv(${i},-1)">▲</button> <button class="mini" onclick="mv(${i},1)">▼</button></div></div>`}).join('')+'<button class="bt" onclick="saveOrder()">บันทึกลำดับ</button><button class="bt s" onclick="editOrder=0;OL=[];viewP()">ยกเลิก</button>';return}
+ const rest=all.filter(h=>{const g=gOf(h);return!g||g.status=='ไม่อยู่'});
+ let L=HERE?near(rest):rest;
+ const later=h=>skip.includes(h.id)?2:gOf(h)?1:0;L=L.slice().sort((a,b)=>later(a)-later(b));
+ const n=L[0],done=all.length-rest.length;
+ $('#B').innerHTML=chips+`<div class="cd"><small>เก็บแล้ว ${done} จาก ${all.length} หลัง</small><div style="background:#FFEDD5;border-radius:99px;height:10px;margin-top:4px"><div style="background:#16A34A;border-radius:99px;height:10px;width:${all.length?done/all.length*100:0}%"></div></div></div>`+
+ (n?`<div class="cd" style="margin-top:10px"><small>บ้านถัดไป${gOf(n)?' (ไปใหม่)':''}</small><h2 style="margin:2px 0">${esc(n.no)} ${esc(n.name)}</h2><small>โซน ${esc(n.zone)||'-'}</small><button class="bt" onclick="hs('${n.id}')">บันทึกบ้านนี้</button>${n.gps?`<a class="bt s" style="text-align:center;text-decoration:none;color:inherit" href="${nav1(n)}" target="_blank" rel="noopener">นำทาง</a>`:''}${L.length>1?`<button class="bt s" onclick="skip=skip.filter(x=>x!='${n.id}').concat('${n.id}');viewP()">ข้ามไปก่อน</button>`:''}</div>`:'<p>เก็บครบทุกหลังแล้ว</p>')+
+ (L.length>1?'<h3>ต่อไป</h3>'+L.slice(1).map((h,i)=>`<div class="it" onclick="hs('${h.id}')"><div>${i+2}. <b>${esc(h.no)} ${esc(h.name)}</b>${gOf(h)?' <small>(ไม่อยู่)</small>':''}</div></div>`).join(''):'')+
+ `<button class="bt s" onclick="fromHere()">${HERE?'กลับไปใช้ลำดับที่จัดไว้':'เรียงจากตำแหน่งของฉัน (บ้านที่มีพิกัด)'}</button><button class="bt s" onclick="editOrder=1;HERE=null;OL=[];viewP()">จัดลำดับการเดิน</button>`}
+function mv(i,d){const j=i+d;if(j<0||j>=OL.length)return;[OL[i],OL[j]]=[OL[j],OL[i]];viewP()}
+async function saveOrder(){try{await api({act:'order',ids:OL});await rl();editOrder=0;OL=[];viewP();toast('บันทึกลำดับแล้ว ✓')}catch(e){alert(e.message)}}
+
+/* ---------- จัดการบ้านและโซน (ผู้ใหญ่บ้าน) ---------- */
+let hz='*',hq='',SEL=new Set();
+function houses(){
+ SC='form';const zs=[...new Set(D.H.map(h=>h.zone))].sort();
+ A.innerHTML=hdr('บ้านและโซน',D.H.length+' หลัง',1)+`<div class="w"><button class="bt" style="margin:0 0 10px" onclick="hEdit('')">＋ เพิ่มบ้าน</button>
+ <div>${['*',...zs].map(z=>`<span class="ch ${hz==z?'on':''}" data-z="${esc(z)}" onclick="hz=this.dataset.z;SEL.clear();houses()">${z=='*'?'ทั้งหมด':z?'โซน '+esc(z):'ยังไม่มีโซน'}</span>`).join('')}</div>
+ <input placeholder="ค้นหาชื่อ หรือ เลขที่บ้าน" value="${esc(hq)}" oninput="hq=this.value;hList()">
+ <p><u onclick="selAll()">เลือกทั้งหมดที่แสดง</u> · <u onclick="SEL.clear();hList()">ล้าง</u></p><div id="HL"></div>
+ <div class="cd"><span id="sc"></span><input id="bz" placeholder="โซนใหม่ เช่น A" style="margin:6px 0"><button class="bt s" onclick="bulk()">ย้ายบ้านที่เลือกไปโซนนี้</button></div>
+ <h3>โซนของผู้เก็บ</h3>${D.ST.map((s,i)=>`<div class="rw"><span>${esc(s.name)}</span><span style="display:flex;gap:6px"><input id="sz${i}" value="${esc(s.zone)}" style="width:90px"><button class="mini" onclick="sz(${i})">บันทึก</button></span></div>`).join('')}<small>หลายโซนคั่นด้วยจุลภาค เช่น A,B · เพิ่มผู้เก็บและ PIN ทำในชีตแท็บ Staff</small></div>`;hList()}
+const shown=()=>D.H.filter(h=>(hz=='*'||h.zone==hz)&&(!hq||(h.name+' '+h.no).includes(hq))).sort(byRoute);
+function hList(){$('#HL').innerHTML=shown().map(h=>`<div class="it"><label><input type="checkbox" style="width:auto" ${SEL.has(h.id)?'checked':''} onchange="this.checked?SEL.add('${h.id}'):SEL.delete('${h.id}');cnt()"></label><div style="flex:1" onclick="hEdit('${h.id}')"><b>${esc(h.no)} ${esc(h.name)}</b><br><small>โซน ${esc(h.zone)||'-'}${h.gps?' · มีพิกัด':''}</small></div><small>แก้ ›</small></div>`).join('')||'<p>ไม่พบรายชื่อ</p>';cnt()}
+const cnt=()=>$('#sc').textContent='เลือกไว้ '+SEL.size+' หลัง';
+function selAll(){shown().forEach(h=>SEL.add(h.id));hList()}
+async function manage(o,msg){try{await api(o);await rl();houses();toast(msg);return 1}catch(e){alert(e.message)}}
+async function bulk(){const z=$('#bz').value.trim();if(!SEL.size)return alert('เลือกบ้านก่อน');if(!confirm('ย้าย '+SEL.size+' หลัง ไปโซน '+(z||'(ว่าง)')+' ?'))return;if(await manage({act:'zone',ids:[...SEL],zone:z},'ย้ายโซนแล้ว ✓')){SEL.clear();houses()}}
+const sz=i=>manage({act:'staffzone',name:D.ST[i].name,zone:$('#sz'+i).value},'บันทึกโซนผู้เก็บแล้ว ✓');
+function hEdit(id){
+ const h=D.H.find(x=>x.id==id)||{id:'',no:'',name:'',zone:hz=='*'?'':hz,std:'',seq:0,gps:''};
+ A.innerHTML=hdr(id?'แก้ข้อมูลบ้าน':'เพิ่มบ้าน','')+`<div class="w"><div class="cd"><p>บ้านเลขที่</p><input id="ho" value="${esc(h.no)}"><p>ชื่อเจ้าบ้าน</p><input id="hn2" value="${esc(h.name)}"><p>โซน</p><input id="hzn" value="${esc(h.zone)}"><p>ค่าประจำบ้าน (เตือนผู้เก็บ)</p><select id="hs2">${['','ร่วม','ไม่ร่วม'].concat(['','ร่วม','ไม่ร่วม'].includes(h.std)?[]:[h.std]).map(v=>`<option value="${esc(v)}" ${h.std==v?'selected':''}>${esc(v)||'ไม่ระบุ'}</option>`).join('')}</select><p>ลำดับการเดิน</p><input id="hsq" type="number" value="${h.seq||''}"><p>พิกัด (ละติจูด,ลองจิจูด)</p><input id="hg" value="${esc(h.gps)}"></div>
+ <button class="bt" onclick="hSave('${h.id}',0)">บันทึก</button><button class="bt s" onclick="houses()">ยกเลิก</button>${id?`<button class="bt r" onclick="hSave('${h.id}',1)">ยกเลิกบ้านนี้ (ย้ายออก)</button>`:''}</div>`}
+function hSave(id,cancel){
+ if(cancel&&!confirm('เอาบ้านนี้ออกจากรายชื่อ? ประวัติเงินยังอยู่'))return;
+ manage({act:'house',id,no:$('#ho').value,name:$('#hn2').value,zone:$('#hzn').value,std:$('#hs2').value,seq:$('#hsq').value,gps:$('#hg').value,cancel},'บันทึกแล้ว ✓')}
+
+/* ---------- ข้อความประกาศเสียงตามสาย ---------- */
+let AK='invite',AN=false;
+function annText(){
+ const e=ev(),S=D.S,who='พ่อแม่พี่น้องชาว'+(S.village?'บ้าน'+S.village:'หมู่บ้าน')+(S.moo?' หมู่ที่ '+S.moo:''),
+ pay=D.G.filter(g=>g.event==EV&&g.status=='ร่วม'&&g.amount>0),total=fm(sum(pay)),host=e.host?' เพื่อมอบให้ '+e.host:'',
+ del=D.DL.filter(d=>d.event==EV),head='ประกาศ ประกาศ เรียน'+who+'\n\n',end='\n\nจึงประกาศให้ทราบโดยทั่วกัน ขอขอบคุณครับ/ค่ะ';
+ let b={invite:`ขอเชิญร่วม ${e.name}${host}\n`+(e.kind=='walk'?`ผู้เก็บประจำโซนจะเดินเก็บตามบ้าน${e.mode=='fixed'?' บ้านละ '+fm(e.amount)+' บาท':' ตามกำลังศรัทธา'} ขอให้เตรียมไว้ด้วย`:`ร่วมได้${e.mode=='fixed'?' บ้านละ '+fm(e.amount)+' บาท':'ตามกำลังศรัทธา'} ที่ผู้ใหญ่บ้าน หรือฝากทีมผู้เก็บประจำโซน`),
+  progress:`ความคืบหน้า ${e.name}\nขณะนี้มีผู้ร่วมบุญแล้ว ${pay.length} ราย รวมเป็นเงิน ${total} บาท\nผู้ที่ยังไม่ได้ร่วมและประสงค์จะร่วม แจ้งได้ที่ผู้ใหญ่บ้านหรือผู้เก็บประจำโซน`,
+  total:`สรุปยอด ${e.name}\nมีผู้ร่วมบุญทั้งหมด ${pay.length} ราย รวมเป็นเงิน ${total} บาท\nขออนุโมทนาและขอบคุณทุกท่านที่มีน้ำใจ`,
+  give:`เรื่องการมอบเงิน ${e.name}\nได้มอบเงินจำนวน ${fm(sum(del))} บาท ให้ ${[...new Set(del.map(d=>d.host).filter(Boolean))].join(', ')||e.host||'เจ้าภาพ'} เรียบร้อยแล้ว`}[AK];
+ if(AN&&AK!='invite')b+='\n\nรายชื่อผู้ร่วมบุญ\n'+pay.map(g=>{const h=D.H.find(x=>x.id==g.hid);return(g.hid?(h?h.name:'บ้านรหัส '+g.hid):g.donor)+' '+fm(g.amount)+' บาท'}).join('\n');
+ return head+b+end}
+function ann(){
+ SC='form';
+ A.innerHTML=hdr('ข้อความประกาศ',esc(ev().name))+`<div class="w"><select id="ak" onchange="AK=this.value;ann()">${[['invite','เชิญชวน'],['progress','แจ้งความคืบหน้า'],['total','สรุปยอดรวม'],['give','แจ้งมอบเงินเจ้าภาพ']].map(x=>`<option value="${x[0]}" ${AK==x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>
+ ${AK!='invite'?`<label style="display:block;margin:8px 0"><input type="checkbox" style="width:auto" ${AN?'checked':''} onchange="AN=this.checked;ann()"> อ่านรายชื่อผู้ร่วมบุญด้วย</label>`:'<br><br>'}
+ <textarea id="at">${esc(annText())}</textarea><small>แก้ข้อความได้ก่อนอ่าน</small>
+ ${AK=='give'&&!D.DL.some(d=>d.event==EV)?'<p style="color:#B91C1C">ยังไม่มีการบันทึกมอบเงินของกิจกรรมนี้</p>':''}
+ <button class="bt" onclick="copyA()">คัดลอกข้อความ</button><button class="bt s" onclick="say()">ให้เครื่องอ่านออกเสียง</button><button class="bt s" onclick="speechSynthesis.cancel()">หยุดอ่าน</button><button class="bt s" onclick="speechSynthesis.cancel();tab='a';evView()">กลับ</button></div>`}
+function copyA(){const t=$('#at');(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('คัดลอกแล้ว ✓'),()=>{t.select();document.execCommand('copy');toast('คัดลอกแล้ว ✓')})}
+function say(){if(!window.speechSynthesis)return alert('เครื่องนี้อ่านออกเสียงไม่ได้');speechSynthesis.cancel();$('#at').value.split('\n').filter(x=>x.trim()).forEach(l=>{const u=new SpeechSynthesisUtterance(l);u.lang='th-TH';u.rate=.9;speechSynthesis.speak(u)})}
+
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 setApp(cap());U?load():login();
 </script></body></html>
