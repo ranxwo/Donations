@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เงินร่วมบุญ / ช่วยงาน</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#EA580C">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="เงินร่วมบุญ">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px 'Noto Sans Thai',system-ui,sans-serif;background:#FFF7ED;color:#431407;padding-bottom:80px}
+.hd{background:#EA580C;color:#fff;padding:12px 16px}.hd b{font-size:24px;font-weight:500;display:block;line-height:1.3}.hd small{font-size:14px}
+.w{padding:12px 14px;max-width:560px;margin:auto}
+.ch{display:inline-block;padding:7px 14px;margin:0 6px 8px 0;border-radius:99px;border:1px solid #FDBA74;background:#fff;font-size:15px}.ch.on{background:#EA580C;color:#fff}
+.it{background:#fff;border-left:6px solid #F59E0B;border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}.it.ok{border-color:#16A34A}.it.no{border-color:#9CA3AF}
+.bt{display:block;width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-size:18px;font-weight:500;background:#16A34A;color:#fff;margin-top:10px}
+.bt.s{background:#fff;color:#431407;border:1px solid #FDBA74}.bt.r{background:#fff;color:#B91C1C;border:1px solid #FCA5A5}
+.cd{background:#fff;border-radius:16px;border:1px solid #FED7AA;padding:12px 14px}
+input,select{font:inherit;width:100%;padding:10px;border:1px solid #FDBA74;border-radius:10px}
+#am{font-size:36px;text-align:center;border:3px solid #FFB300;background:#FFFBEB}
+.rw{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #FED7AA}.rw b{font-size:20px;font-weight:500}
+.nv{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #FED7AA}
+.nv a{flex:1;text-align:center;padding:14px 0;font-size:15px}.nv a.on{color:#EA580C;font-weight:500;background:#FFEDD5}
+.bd{display:inline-block;border-radius:99px;padding:1px 10px;font-size:13px;font-weight:500}
+#toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#14532D;color:#fff;padding:10px 16px;border-radius:12px;display:none;z-index:9}
+</style></head><body>
+<div id="app"></div><div id="toast"></div>
+<script>
+const API=window.APP_API||'';
+const $=s=>document.querySelector(s),A=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fm=n=>(+n).toLocaleString('th-TH'),sum=a=>a.reduce((s,x)=>s+(+x.amount||0),0);
+const fd=s=>{if(!s)return'';const p=s.split(' '),d=p[0].split('-');return d[2]+'/'+d[1]+'/'+String((+d[0]+543)%100)+(p[1]?' '+p[1]:'')};
+const cid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let U=JSON.parse(localStorage.bu||'null'),D=null,EV=null,tab='r',q='',zf='',todo=1,WS=null,tt;
+
+async function api(o){
+ if(!/^https:\/\/script\.google\.com\//.test(API))throw Error('ยังไม่ได้ตั้งค่า URL ของระบบ (ไฟล์ config.js)');
+ let x,j;try{x=await(await fetch(API,{method:'POST',body:JSON.stringify({...o,user:U&&U.n,pin:U&&U.p})})).text()}catch(e){throw Error('ไม่มีอินเทอร์เน็ต')}
+ try{j=JSON.parse(x)}catch(e){throw Error('เชื่อมต่อระบบไม่ได้ ตรวจ URL ใน config.js และการเผยแพร่ Apps Script (ผู้มีสิทธิ์เข้าถึง: ทุกคน)')}
+ if(j.error)throw Error(j.error);return j}
+function toast(h,ms=4000){const t=$('#toast');t.innerHTML=h;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',ms)}
+const cap=()=>{try{return JSON.parse(localStorage.bn||'null')}catch(e){return null}};
+function setApp(a){if(!a||!a.name)return;document.title=a.name;const m=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(m)m.content=a.short||a.name;const h=$('#hn');if(h)h.textContent=a.name;try{localStorage.bn=JSON.stringify(a)}catch(e){}}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+async function login(){
+ A.innerHTML='<div class="w"><h2 id="hn">เงินร่วมบุญ / ช่วยงาน</h2><select id="n"></select><input id="p" type="tel" inputmode="numeric" placeholder="PIN" style="margin-top:10px"><button class="bt" onclick="go()">เข้าใช้งาน</button><p style="text-align:center"><a href="public.html">ลูกบ้านดูยอดเงินร่วมบุญ (ไม่ต้องเข้าสู่ระบบ)</a></p></div>';setApp(cap());
+ try{const j=await api({act:'staff'});setApp(j.app);$('#n').innerHTML=j.staff.map(s=>`<option>${esc(s)}</option>`).join('')}catch(e){alert(e.message)}}
+async function go(){try{const n=$('#n').value,p=$('#p').value;U={n,p};const j=await api({act:'login'});U.r=j.role;U.z=j.zone;localStorage.bu=JSON.stringify(U);load()}catch(e){alert(e.message);U=null}}
+function lo(){localStorage.removeItem('bu');U=null;login()}
+async function load(){
+ A.innerHTML='<div class="w">กำลังโหลด…</div>';
+ try{D=await api({act:'data'});setApp(D.S);home()}catch(e){alert(e.message);A.innerHTML='<div class="w"><button class="bt" onclick="load()">ลองใหม่</button><button class="bt s" onclick="lo()">เปลี่ยนผู้ใช้</button></div>'}}
+async function rl(){D=await api({act:'data'})}
+const hdr=(t,s,b)=>`<div class="hd">${b?'<small onclick="home()" style="text-decoration:underline">‹ กิจกรรมทั้งหมด</small><br>':''}<b>${esc(t)}</b>${s?'<small>'+s+'</small><br>':''}<small>${esc(U.n)}${U.r=='admin'?' (ผู้ใหญ่บ้าน)':U.z?' · โซน '+esc(U.z):''} · <u onclick="lo()">ออก</u></small></div>`;
+const ev=()=>D.E.find(e=>e.id==EV);
+const kindT=e=>e.kind=='walk'?'เดินเก็บ':'รับเงินร่วมบุญ';
+
+/* ---------- รายการกิจกรรม ---------- */
+function home(){
+ EV=null;q='';
+ const E=D.E.slice().sort((a,b)=>(a.status=='open'?0:1)-(b.status=='open'?0:1)||(a.created<b.created?1:-1));
+ A.innerHTML=hdr(D.S.name,'')+`<div class="w">${U.r=='admin'?'<button class="bt" style="margin:0 0 10px" onclick="evNew()">＋ สร้างกิจกรรมใหม่</button>':''}`+
+ (E.map(e=>{const g=D.G.filter(x=>x.event==e.id&&x.status=='ร่วม'&&x.amount>0);
+  return`<div class="it ${e.status=='open'?'':'ok'}" onclick="openEv('${e.id}')"><div><b>${esc(e.name)}</b><br><small>${kindT(e)} · ${e.status=='open'?'เปิดรับ':'ปิดรับแล้ว'}${e.host?' · '+esc(e.host):''}</small></div><div style="text-align:right"><b>${fm(sum(g))}</b><br><small>${g.length} ราย</small></div></div>`}).join('')||'<p>ยังไม่มีกิจกรรม</p>')+
+ `<p style="text-align:center"><a href="public.html">หน้าสำหรับลูกบ้านดูยอด</a></p></div>`}
+function openEv(id){EV=id;tab='r';q='';zf='';WS=null;evView()}
+function nav(){return`<div class="nv">${[['r','บันทึก'],['s','ส่งเงิน'],['m','สรุป']].concat(U.r=='admin'?[['a','จัดการ']]:[]).map(t=>`<a class="${tab==t[0]?'on':''}" onclick="tab='${t[0]}';q='';evView()">${t[1]}</a>`).join('')}</div>`}
+function evView(){
+ const e=ev();
+ A.innerHTML=hdr(e.name,kindT(e)+(e.mode=='fixed'?' · บ้านละ '+e.amount+' บาท':' · ตามกำลังศรัทธา')+(e.status=='open'?'':' · ปิดรับแล้ว'),1)+'<div class="w" id="B"></div>'+nav();
+ ({r:viewR,s:viewS,m:viewM,a:viewA})[tab]()}
+
+/* ---------- สร้างกิจกรรม (ผู้ใหญ่บ้าน) ---------- */
+function evNew(){
+ A.innerHTML=hdr('สร้างกิจกรรมใหม่','')+`<div class="w"><div class="cd"><p>ชื่อกิจกรรม</p><input id="en" placeholder="เช่น ช่วยงานศพ นายสมชาย / ทอดผ้าป่าสร้างศาลา">
+ <p>วิธีเก็บ</p><select id="ek" onchange="$('#em').value=this.value=='walkin'?'free':'fixed'"><option value="walk">เดินเก็บ (ผู้เก็บเข้าหาลูกบ้าน เช่น งานศพ)</option><option value="walkin">รับเงินร่วมบุญ (ลูกบ้านเข้าหา)</option></select>
+ <p>ยอด</p><select id="em"><option value="fixed">ยอดตายตัวต่อบ้าน</option><option value="free">ตามกำลังศรัทธา</option></select>
+ <p>ยอดต่อบ้าน (บาท) กรณียอดตายตัว</p><input id="ea" type="number" inputmode="numeric" value="100">
+ <p>เจ้าภาพ / ผู้รับเงิน</p><input id="eh"><p>หมายเหตุ</p><input id="eo"></div>
+ <button class="bt" onclick="evSave()">สร้างกิจกรรม</button><button class="bt s" onclick="home()">ยกเลิก</button></div>`}
+async function evSave(){
+ try{await api({act:'event',name:$('#en').value,kind:$('#ek').value,mode:$('#em').value,amount:$('#ea').value,host:$('#eh').value,note:$('#eo').value});await rl();home();toast('สร้างกิจกรรมแล้ว ✓')}catch(e){alert(e.message)}}
+
+/* ---------- บันทึก ---------- */
+function myH(){const Z=(U.z||'').split(',').map(s=>s.trim()).filter(Boolean);return D.H.filter(h=>U.r=='admin'||Z.includes(h.zone))}
+const gOf=h=>D.G.find(g=>g.event==EV&&g.hid==h.id);
+const canVoid=g=>!g.hand||g.hand=='ตรง';
+function viewR(){
+ const e=ev();
+ if(e.status!='open'){$('#B').innerHTML='<div class="cd">กิจกรรมนี้ปิดรับแล้ว'+(U.r=='admin'?' ผู้ใหญ่บ้านเปิดรับใหม่ได้ที่แท็บ จัดการ':'')+'</div>';return}
+ e.kind=='walk'?walkList():walkin()}
+function walkList(){
+ const zs=[...new Set(myH().map(h=>h.zone))].sort();
+ $('#B').innerHTML=(zs.length>1?`<div>${['',...zs].map(z=>`<span class="ch ${zf==z?'on':''}" onclick="zf='${z}';viewR()">${z?'โซน '+esc(z):'ทั้งหมด'}</span>`).join('')}</div>`:'')+
+ `<input placeholder="ค้นหาชื่อ หรือ เลขที่บ้าน" value="${esc(q)}" oninput="q=this.value;wl()"><label style="display:block;margin:8px 0"><input type="checkbox" style="width:auto" ${todo?'checked':''} onchange="todo=this.checked?1:0;wl()"> ดูเฉพาะที่ยังไม่ได้เก็บ</label><div id="L"></div>`;wl()}
+function wl(){
+ const L=myH().filter(h=>(!zf||h.zone==zf)&&(!q||(h.name+' '+h.no).includes(q))).filter(h=>{const g=gOf(h);return!todo||!g||g.status=='ไม่อยู่'});
+ $('#L').innerHTML=L.map(h=>{const g=gOf(h),b=!g?'<span class="bd" style="background:#FEF3C7;color:#78350F">ยังไม่ได้เก็บ</span>':g.status=='ร่วม'?`<span class="bd" style="background:#DCFCE7;color:#14532D">✓ ร่วม ${fm(g.amount)}</span>`:g.status=='ไม่ร่วม'?'<span class="bd" style="background:#E5E7EB;color:#374151">ไม่ร่วม</span>':'<span class="bd" style="background:#FFEDD5;color:#7C2D12">ไม่อยู่ ไปใหม่</span>';
+  return`<div class="it ${g?(g.status=='ร่วม'?'ok':g.status=='ไม่ร่วม'?'no':''):''}" onclick="hs('${h.id}')"><div><b>${esc(h.no)}  ${esc(h.name)}</b><br><small>โซน ${esc(h.zone)||'-'}${h.std?' · ประจำบ้าน: '+esc(h.std):''}</small></div>${b}</div>`}).join('')||'<p>ไม่พบรายชื่อ</p>'}
+function hs(id){
+ const h=D.H.find(x=>x.id==id),g=gOf(h),e=ev();WS=h;
+ $('#B').innerHTML=`<div class="cd"><span class="ch" onclick="viewR()">‹ กลับ</span><h2 style="margin:4px 0">${esc(h.name)}</h2><small>บ้านเลขที่ ${esc(h.no)} · โซน ${esc(h.zone)||'-'}${h.std?' · ประจำบ้าน: '+esc(h.std):''}</small>
+ ${g?`<p style="background:#FEF3C7;padding:8px;border-radius:10px">บันทึกไว้แล้ว: ${esc(g.status)}${g.amount?' '+fm(g.amount)+' บาท':''}${g.hand&&g.hand!='ตรง'?' (ส่งผู้ใหญ่บ้านแล้ว แก้ไม่ได้)':''}</p>`:''}
+ <p>จำนวนเงิน (บาท)</p><input id="am" type="number" inputmode="numeric" value="${g&&g.amount?g.amount:(e.mode=='fixed'?e.amount:'')}"></div>
+ <button class="bt" onclick="gs('ร่วม')">ร่วม — บันทึกรับเงิน</button><button class="bt s" onclick="gs('ไม่ร่วม')">ไม่ร่วม</button><button class="bt s" onclick="gs('ไม่อยู่')">ไม่อยู่ ไปใหม่</button>${g&&canVoid(g)?`<button class="bt r" onclick="gv('${g.gid}')">ลบรายการนี้</button>`:''}`}
+async function gs(st){
+ const a=$('#am').value;if(st=='ร่วม'&&!(+a>0))return alert('ใส่จำนวนเงิน');
+ try{await api({act:'gift',event:EV,hid:WS.id,amount:a,status:st,cid:cid()});await rl();q='';viewR();toast(st=='ร่วม'?'บันทึกรับเงิน '+fm(a)+' บาท ✓':'บันทึกแล้ว: '+st)}catch(e){alert(e.message)}}
+async function gv(gid){
+ if(!confirm('ลบรายการนี้?'))return;
+ try{await api({act:'void',gid});await rl();viewR();toast('ลบแล้ว')}catch(e){alert(e.message)}}
+
+function walkin(){
+ WS=null;
+ $('#B').innerHTML=`<div class="cd"><h3 style="margin:0 0 6px">รับเงินร่วมบุญ</h3><input id="hq" placeholder="ค้นหาบ้าน หรือพิมพ์ชื่อผู้ร่วมบุญ" oninput="WS=null;wq()"><div id="hr"></div><p>จำนวนเงิน (บาท)</p><input id="am" type="number" inputmode="numeric"><p>หมายเหตุ (ถ้ามี)</p><input id="nt"></div><button class="bt" onclick="wsave()">บันทึกรับเงิน</button><h3>รายการล่าสุด</h3><div id="WL"></div>`;wlst()}
+function wq(){
+ const t=$('#hq').value.trim(),L=t?D.H.filter(h=>(h.name+' '+h.no).includes(t)).slice(0,8):[];
+ $('#hr').innerHTML=WS?`<p style="color:#14532D">✓ เลือกบ้าน ${esc(WS.no)} ${esc(WS.name)}</p>`:L.map(h=>`<span class="ch" onclick="wpick('${h.id}')">${esc(h.no)} ${esc(h.name)}</span>`).join('')+(t&&!L.length?'<small>ไม่พบบ้าน จะบันทึกเป็นผู้ร่วมบุญภายนอกชื่อนี้</small>':'')}
+function wpick(id){WS=D.H.find(h=>h.id==id);$('#hq').value=WS.name;wq()}
+async function wsave(){
+ const a=$('#am').value,t=$('#hq').value.trim();
+ if(!WS&&!t)return alert('เลือกบ้านหรือพิมพ์ชื่อผู้ร่วมบุญ');if(!(+a>0))return alert('ใส่จำนวนเงิน');
+ try{await api({act:'gift',event:EV,hid:WS?WS.id:'',donor:WS?'':t,amount:a,status:'ร่วม',note:$('#nt').value,cid:cid()});await rl();walkin();toast('บันทึกรับเงิน '+fm(a)+' บาท ✓')}catch(e){alert(e.message)}}
+function wlst(){
+ const L=D.G.filter(g=>g.event==EV&&g.status=='ร่วม'&&(U.r=='admin'||g.by==U.n)).sort((a,b)=>a.date<b.date?1:-1).slice(0,30),hn=id=>{const h=D.H.find(x=>x.id==id);return h?h.name:''};
+ $('#WL').innerHTML=L.map(g=>`<div class="it ok"><div><b>${esc(g.hid?hn(g.hid):g.donor)}</b><br><small>${fd(g.date)} · ${esc(g.by)}${g.hand&&g.hand!='ตรง'?' · ส่งแล้ว':''}</small></div><div style="text-align:right"><b>${fm(g.amount)}</b>${canVoid(g)?`<br><u onclick="gv('${g.gid}')">ลบ</u>`:''}</div></div>`).join('')||'<p>ยังไม่มีรายการ</p>'}
+
+/* ---------- ส่งเงิน / ยืนยันรับ ---------- */
+function viewS(){
+ if(U.r=='admin')return adminHO();
+ const mine=D.G.filter(g=>g.event==EV&&g.by==U.n&&g.status=='ร่วม'&&!g.hand&&g.amount>0),hs=D.HO.filter(h=>h.event==EV&&h.by==U.n).sort((a,b)=>a.sent<b.sent?1:-1);
+ $('#B').innerHTML=`<div class="cd"><p style="margin:0">เงินที่ยังไม่ได้ส่งให้ผู้ใหญ่บ้าน</p><b style="font-size:36px;font-weight:500">${fm(sum(mine))} บาท</b><br><small>${mine.length} รายการ</small></div>${mine.length?'<button class="bt" onclick="sendH()">ส่งเงินให้ผู้ใหญ่บ้าน</button>':''}<h3>ประวัติการส่ง</h3>`+
+ (hs.map(h=>`<div class="it ${h.status=='confirmed'?'ok':''}"><div><b>${fm(h.amount)} บาท</b> (${h.count} ราย)<br><small>${fd(h.sent)}</small></div><div style="text-align:right"><span class="bd" style="background:${h.status=='confirmed'?'#DCFCE7;color:#14532D':'#FEF3C7;color:#78350F'}">${h.status=='confirmed'?'ผู้ใหญ่บ้านรับแล้ว':'รอผู้ใหญ่บ้านยืนยัน'}</span>${h.status=='confirmed'&&h.actual!=h.amount?`<br><small>รับจริง ${fm(h.actual)}</small>`:''}</div></div>`).join('')||'<p>ยังไม่เคยส่ง</p>')}
+async function sendH(){
+ const mine=D.G.filter(g=>g.event==EV&&g.by==U.n&&g.status=='ร่วม'&&!g.hand&&g.amount>0);
+ if(!confirm('ส่งเงิน '+fm(sum(mine))+' บาท ('+mine.length+' รายการ) ให้ผู้ใหญ่บ้านใช่ไหม?\nส่งแล้วแก้รายการเหล่านี้ไม่ได้'))return;
+ try{await api({act:'send',event:EV});await rl();viewS();toast('ส่งเงินแล้ว รอผู้ใหญ่บ้านยืนยัน ✓',6000)}catch(e){alert(e.message)}}
+function adminHO(){
+ const hs=D.HO.filter(h=>h.event==EV),p=hs.filter(h=>h.status=='sent'),c=hs.filter(h=>h.status=='confirmed').sort((a,b)=>a.confirmed<b.confirmed?1:-1);
+ $('#B').innerHTML=`<h3 style="margin-top:0">รอยืนยันรับเงิน (${p.length})</h3>`+(p.map(h=>`<div class="cd" style="margin-bottom:8px"><b>${esc(h.by)}</b> โซน ${esc(h.zone)||'-'}<br><small>ส่ง ${fd(h.sent)} · ${h.count} รายการ</small><div class="rw"><span>ยอดที่ส่ง</span><b>${fm(h.amount)}</b></div><p>ยอดที่รับจริง (บาท)</p><input id="ac_${h.hid}" type="number" inputmode="numeric" value="${h.amount}"><button class="bt" onclick="cf('${h.hid}',${h.amount})">ยืนยันรับเงิน</button></div>`).join('')||'<p>ไม่มีรายการรอยืนยัน</p>')+
+ `<h3>ยืนยันแล้ว</h3>`+(c.map(h=>`<div class="it ok"><div><b>${esc(h.by)}</b> โซน ${esc(h.zone)||'-'}<br><small>${fd(h.confirmed)}</small></div><div style="text-align:right"><b>${fm(h.actual)}</b>${h.actual!=h.amount?`<br><small>ส่ง ${fm(h.amount)} (ต่าง ${fm(h.actual-h.amount)})</small>`:''}</div></div>`).join('')||'<p>ยังไม่มี</p>')}
+async function cf(hid,amt){
+ const a=+$('#ac_'+hid).value;if(!(a>=0))return alert('ใส่ยอดที่รับจริง');
+ if(a!=amt&&!confirm('ยอดไม่ตรง ส่งมา '+fm(amt)+' รับจริง '+fm(a)+' (ต่าง '+fm(a-amt)+' บาท) ยืนยันไหม?'))return;
+ try{await api({act:'confirm',hid,actual:a});await rl();adminHO();toast('ยืนยันรับเงินแล้ว ✓')}catch(e){alert(e.message)}}
+
+/* ---------- สรุป ---------- */
+const cd=(l,v,c)=>`<div style="flex:1;min-width:44%;background:${c};border-radius:14px;padding:10px 12px"><small>${l}</small><div style="font-size:24px;font-weight:500">${v}</div></div>`;
+function cbal(){
+ const g=D.G.filter(x=>x.event==EV&&x.hand=='ตรง'&&x.status=='ร่วม'),c=D.HO.filter(x=>x.event==EV&&x.status=='confirmed'),d=D.DL.filter(x=>x.event==EV);
+ return sum(g)+c.reduce((s,x)=>s+x.actual,0)-d.reduce((s,x)=>s+x.amount,0)}
+function viewM(){
+ const e=ev(),adm=U.r=='admin',g=D.G.filter(x=>x.event==EV),pay=g.filter(x=>x.status=='ร่วม'&&x.amount>0),nj=g.filter(x=>x.status=='ไม่ร่วม').length,na=g.filter(x=>x.status=='ไม่อยู่').length,zs={};
+ pay.forEach(x=>{const z=x.zone||'-';zs[z]=zs[z]||{n:0,a:0};zs[z].n++;zs[z].a+=x.amount});
+ let h=`<div style="display:flex;flex-wrap:wrap;gap:8px">${cd(adm?'เก็บได้ทั้งหมด':'เก็บได้ (โซนคุณ)',fm(sum(pay))+' บาท','#FFEDD5')}${cd('ผู้ร่วมบุญ',pay.length+' ราย','#DCFCE7')}`;
+ if(e.kind=='walk'){const todoN=myH().filter(x=>!g.some(y=>y.hid==x.id)).length;h+=cd('ยังไม่ได้เก็บ',todoN+' หลัง','#FEF3C7')+cd('ไม่ร่วม / ไม่อยู่',nj+' / '+na+' หลัง','#F3F4F6')}
+ h+='</div>'+(Object.keys(zs).length?'<h3>แยกตามโซน</h3>'+Object.keys(zs).sort().map(z=>`<div class="rw"><span>โซน ${esc(z)} · ${zs[z].n} ราย</span><b>${fm(zs[z].a)}</b></div>`).join(''):'');
+ if(adm){
+  const hold=sum(pay.filter(x=>!x.hand)),pend=D.HO.filter(x=>x.event==EV&&x.status=='sent').reduce((s,x)=>s+x.amount,0),del=D.DL.filter(x=>x.event==EV).reduce((s,x)=>s+x.amount,0);
+  h+=`<h3>การเงิน</h3><div class="rw"><span>ผู้เก็บยังไม่ส่ง</span><b>${fm(hold)}</b></div><div class="rw"><span>รอยืนยันรับ</span><b>${fm(pend)}</b></div><div class="rw"><span>ผู้ใหญ่บ้านถืออยู่ (รวมรับตรง)</span><b>${fm(cbal())}</b></div><div class="rw"><span>มอบเจ้าภาพแล้ว</span><b>${fm(del)}</b></div>`}
+ $('#B').innerHTML=h+`<p><a href="public.html#${EV}" target="_blank">เปิดหน้ารายงานสำหรับลูกบ้าน</a></p>`}
+
+/* ---------- จัดการ (ผู้ใหญ่บ้าน) ---------- */
+function viewA(){
+ const e=ev(),dl=D.DL.filter(x=>x.event==EV),bal=cbal();
+ $('#B').innerHTML=`<div class="cd"><small>เงินที่ผู้ใหญ่บ้านถืออยู่ของกิจกรรมนี้</small><div style="font-size:34px;font-weight:500">${fm(bal)} บาท</div></div>
+ <div class="cd" style="margin-top:10px"><h3 style="margin:0 0 6px">มอบเจ้าภาพ</h3><p>จำนวนเงิน (บาท)</p><input id="da" type="number" inputmode="numeric" value="${bal||''}"><p>ผู้รับ / เจ้าภาพ</p><input id="dh" value="${esc(e.host)}"><p>หมายเหตุ</p><input id="dn"></div><button class="bt" onclick="dv()">บันทึกมอบเจ้าภาพ</button>`+
+ (dl.length?'<h3>มอบแล้ว</h3>'+dl.map(d=>`<div class="rw"><span>${fd(d.date)} · ${esc(d.host)}${d.note?' · '+esc(d.note):''}</span><b>${fm(d.amount)}</b></div>`).join(''):'')+
+ `<h3>การแสดงให้ลูกบ้านดู</h3><div class="cd"><label style="display:block"><input type="checkbox" style="width:auto" ${e.public!='N'?'checked':''} onchange="tp(this.checked)"> แสดงในหน้าลูกบ้าน (ไม่ต้องเข้าสู่ระบบ)</label><p style="margin-bottom:0"><a href="public.html#${EV}" target="_blank">เปิดหน้าลูกบ้าน</a></p></div>
+ <h3>สถานะกิจกรรม</h3>`+(e.status=='open'?'<button class="bt s" onclick="cl(0)">ปิดรับเงิน (สรุปยอดรวม)</button>':'<button class="bt" onclick="cl(1)">เปิดรับเงินอีกครั้ง</button>')}
+async function dv(){
+ const a=+$('#da').value;if(!(a>0))return alert('ใส่จำนวนเงินที่มอบ');
+ if(!confirm('บันทึกมอบเจ้าภาพ '+fm(a)+' บาท ใช่ไหม?'))return;
+ try{await api({act:'deliver',event:EV,amount:a,host:$('#dh').value,note:$('#dn').value});await rl();viewA();toast('บันทึกมอบเจ้าภาพแล้ว ✓')}catch(e){alert(e.message)}}
+async function cl(open){
+ if(!confirm(open?'เปิดรับเงินของกิจกรรมนี้อีกครั้ง?':'ปิดรับเงินของกิจกรรมนี้? (เปิดรับใหม่ได้ภายหลัง)'))return;
+ try{await api({act:'close',event:EV,v:open?'open':'closed'});await rl();evView();toast(open?'เปิดรับเงินแล้ว':'ปิดรับเงินแล้ว')}catch(e){alert(e.message)}}
+async function tp(on){try{await api({act:'pub',event:EV,v:on?'Y':'N'});await rl();toast(on?'แสดงในหน้าลูกบ้านแล้ว':'ซ่อนจากหน้าลูกบ้านแล้ว')}catch(e){alert(e.message)}}
+
+setApp(cap());U?load():login();
+</script></body></html>

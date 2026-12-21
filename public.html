@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ยอดเงินร่วมบุญ / ช่วยงาน</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px 'Noto Sans Thai',system-ui,sans-serif;background:#FFF7ED;color:#431407}
+.hd{background:#EA580C;color:#fff;padding:14px 16px}.hd b{font-size:22px;font-weight:500;display:block;line-height:1.3}.hd small{font-size:14px}
+.w{padding:12px 14px;max-width:640px;margin:auto}
+.it{background:#fff;border-left:6px solid #F59E0B;border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}.it.ok{border-color:#16A34A}
+.cd{background:#fff;border-radius:16px;border:1px solid #FED7AA;padding:12px 14px;margin-bottom:10px}
+.rw{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed #FED7AA}
+.bd{display:inline-block;border-radius:99px;padding:1px 10px;font-size:13px;font-weight:500}
+.bt{display:inline-block;border:1px solid #FDBA74;border-radius:12px;padding:8px 14px;background:#fff;font:inherit;margin:4px 6px 4px 0}
+.day{background:#FFEDD5;border-radius:10px;padding:6px 10px;margin:14px 0 4px;display:flex;justify-content:space-between;font-weight:500}
+@media print{.np{display:none!important}body{background:#fff}.hd{background:#fff;color:#000}}
+</style></head><body>
+<div class="hd"><b id="t">ยอดเงินร่วมบุญ / ช่วยงาน</b><small id="s">กำลังโหลด…</small></div>
+<div class="w" id="B"></div>
+<script>
+const API=window.APP_API||'';
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fm=n=>(+n).toLocaleString('th-TH');
+const fdd=d=>{const a=String(d).slice(0,10).split('-');return a.length==3?a[2]+'/'+a[1]+'/'+(+a[0]+543):d};
+const fdt=s=>{if(!s)return'';const p=s.split(' ');return fdd(p[0])+(p[1]?' '+p[1]:'')};
+let P=null;
+async function ld(){
+ $('#s').textContent='กำลังโหลด…';
+ try{
+  if(!/^https:\/\/script\.google\.com\//.test(API))throw Error('ยังไม่ได้ตั้งค่า URL ของระบบ (config.js)');
+  const r=await fetch(API,{method:'POST',body:JSON.stringify({act:'public'})}),j=JSON.parse(await r.text());
+  if(j.error)throw Error(j.error);P=j;$('#t').textContent=j.S.name;document.title=j.S.name;
+  $('#s').textContent='อัปเดตล่าสุด '+fdt(j.at);show()
+ }catch(e){$('#s').textContent='';$('#B').innerHTML='<div class="cd">โหลดข้อมูลไม่สำเร็จ: '+esc(e.message)+'<br><button class="bt" onclick="ld()">ลองใหม่</button></div>'}}
+function show(){
+ const id=location.hash.slice(1),e=P.E.find(x=>x.id==id);
+ if(e)return one(e);
+ const L=P.E.slice().sort((a,b)=>(a.status=='open'?0:1)-(b.status=='open'?0:1));
+ $('#B').innerHTML=(L.map(e=>`<div class="it ${e.status=='open'?'':'ok'}" onclick="location.hash='${e.id}';show()"><div><b>${esc(e.name)}</b><br><small>${e.status=='open'?'เปิดรับ':'ปิดรับแล้ว'}${e.host?' · '+esc(e.host):''}</small></div><div style="text-align:right"><b>${fm(e.total)}</b><br><small>${e.count} ราย</small></div></div>`).join('')||'<p>ยังไม่มีกิจกรรมที่แสดง</p>')+'<button class="bt np" onclick="ld()">รีเฟรช</button>'}
+function one(e){
+ let run=0;const days=e.days.map(d=>{run+=d.total;return{...d,run}}).reverse();
+ $('#B').innerHTML=`<button class="bt np" onclick="location.hash='';show()">‹ ทุกกิจกรรม</button><button class="bt np" onclick="ld()">รีเฟรช</button><button class="bt np" onclick="print()">พิมพ์</button>
+ <div class="cd"><b style="font-size:20px">${esc(e.name)}</b><br><span class="bd" style="background:${e.status=='open'?'#DCFCE7;color:#14532D':'#E5E7EB;color:#374151'}">${e.status=='open'?'เปิดรับอยู่':'ปิดรับแล้ว'}</span>${e.host?' <small>เจ้าภาพ/ผู้รับ: '+esc(e.host)+'</small>':''}
+ <div style="font-size:36px;font-weight:500;margin-top:6px">${fm(e.total)} บาท</div><small>จาก ${e.count} ราย${e.status=='open'?' (ยอดสะสมถึงตอนนี้)':' · สรุปยอดรวมทั้งหมด'}</small>
+ ${e.delivered.length?'<p style="margin:8px 0 0">มอบเจ้าภาพแล้ว: '+e.delivered.map(d=>fm(d.amount)+' บาท วันที่ '+fdt(d.date)).join(', ')+'</p>':''}</div>`+
+ (days.map(d=>`<div class="day"><span>วันที่ ${fdd(d.d)} · ${d.items.length} ราย</span><span>${fm(d.total)} บาท</span></div>${d.items.map(i=>`<div class="rw"><span>${esc(i.who)}</span><b>${fm(i.amt)}</b></div>`).join('')}<div style="text-align:right"><small>ยอดสะสมถึงวันนี้ ${fm(d.run)} บาท</small></div>`).join('')||'<p>ยังไม่มีผู้ร่วมบุญ</p>')}
+addEventListener('hashchange',()=>P&&show());ld();setInterval(ld,120000);
+</script></body></html>
