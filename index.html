@@ -30,8 +30,9 @@ input,select{font:inherit;width:100%;padding:10px;border:1px solid #FDBA74;borde
 .st{background:#FEF3C7;color:#78350F;padding:8px 14px;font-size:14px}.st.bad{background:#FEE2E2;color:#7F1D1D}
 textarea{font:inherit;width:100%;min-height:220px;padding:10px;border:1px solid #FDBA74;border-radius:10px}
 .mini{font:inherit;border:1px solid #FDBA74;background:#fff;border-radius:10px;padding:8px 12px}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20}#busy div{background:#fff;border-radius:16px;padding:18px 26px;font-size:18px;font-weight:500}
 </style></head><body>
-<div id="sb"></div><div id="app"></div><div id="toast"></div>
+<div id="busy" role="alert"><div>⏳ กำลังบันทึก… กรุณารอสักครู่</div></div><div id="sb"></div><div id="app"></div><div id="toast"></div>
 <script>
 const API=window.APP_API||'';
 const $=s=>document.querySelector(s),A=$('#app');
@@ -41,7 +42,14 @@ const fd=s=>{if(!s)return'';const p=s.split(' '),d=p[0].split('-');return d[2]+'
 const cid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let U=JSON.parse(localStorage.bu||'null'),D=null,EV=null,tab='r',q='',zf='',todo=1,WS=null,tt;
 
+// คำสั่งที่ต้องรอระบบตอบ: บังหน้าจอไว้กันกดซ้ำ (บันทึกรับเงินและพิกัดใช้คิว ไม่ต้องรอ)
+const WAIT=['login','event','close','pub','void','send','confirm','deliver','house','zone','staffzone','order'];
+let waiting=0;
+function hold(d){waiting+=d;$('#busy').style.display=waiting>0?'flex':'none';if(d>0&&document.activeElement)document.activeElement.blur()}
 async function api(o){
+ const w=WAIT.includes(o.act);if(w)hold(1);
+ try{return await call(o)}finally{if(w)hold(-1)}}
+async function call(o){
  if(!/^https:\/\/script\.google\.com\//.test(API))throw Error('ยังไม่ได้ตั้งค่า URL ของระบบ (ไฟล์ config.js)');
  let x,j;const c=new AbortController(),t=setTimeout(()=>c.abort(),o.photo?90000:30000);
  try{x=await(await fetch(API,{method:'POST',signal:c.signal,body:JSON.stringify({...o,user:U&&U.n,pin:U&&U.p})})).text()}catch(e){const er=Error('ไม่มีอินเทอร์เน็ต หรือสัญญาณอ่อน');er.net=1;throw er}finally{clearTimeout(t)}
@@ -130,15 +138,17 @@ function evView(){
 
 /* ---------- สร้างกิจกรรม (ผู้ใหญ่บ้าน) ---------- */
 function evNew(){
- SC='form';
+ SC='form';evId=cid();
  A.innerHTML=hdr('สร้างกิจกรรมใหม่','')+`<div class="w"><div class="cd"><p>ชื่อกิจกรรม</p><input id="en" placeholder="เช่น ช่วยงานศพ นายสมชาย / ทอดผ้าป่าสร้างศาลา">
  <p>วิธีเก็บ</p><select id="ek" onchange="$('#em').value=this.value=='walkin'?'free':'fixed'"><option value="walk">เดินเก็บ (ผู้เก็บเข้าหาลูกบ้าน เช่น งานศพ)</option><option value="walkin">รับเงินร่วมบุญ (ลูกบ้านเข้าหา)</option></select>
  <p>ยอด</p><select id="em"><option value="fixed">ยอดตายตัวต่อบ้าน</option><option value="free">ตามกำลังศรัทธา</option></select>
  <p>ยอดต่อบ้าน (บาท) กรณียอดตายตัว</p><input id="ea" type="number" inputmode="numeric" value="100">
  <p>เจ้าภาพ / ผู้รับเงิน</p><input id="eh"><p>หมายเหตุ</p><input id="eo"></div>
  <button class="bt" onclick="evSave()">สร้างกิจกรรม</button><button class="bt s" onclick="home()">ยกเลิก</button></div>`}
+let evId='',saving=0;
 async function evSave(){
- try{await api({act:'event',name:$('#en').value,kind:$('#ek').value,mode:$('#em').value,amount:$('#ea').value,host:$('#eh').value,note:$('#eo').value});await rl();home();toast('สร้างกิจกรรมแล้ว ✓')}catch(e){alert(e.message)}}
+ if(saving)return;saving=1;hold(1);
+ try{await api({act:'event',cid:evId,name:$('#en').value,kind:$('#ek').value,mode:$('#em').value,amount:$('#ea').value,host:$('#eh').value,note:$('#eo').value});await rl();home();toast('สร้างกิจกรรมแล้ว ✓')}catch(e){alert(e.net?e.message+' กดสร้างอีกครั้งได้ ระบบจะไม่สร้างซ้ำ':e.message)}finally{saving=0;hold(-1)}}
 
 /* ---------- บันทึก ---------- */
 function myH(){const Z=(U.z||'').split(',').map(s=>s.trim()).filter(Boolean);return D.H.filter(h=>U.r=='admin'||Z.includes(h.zone))}

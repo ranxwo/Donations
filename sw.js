@@ -1,4 +1,4 @@
-const V='bun-v2',F=['./','index.html','public.html','config.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+const V='bun-v3',F=['./','index.html','public.html','config.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(F.map(f=>c.add(f).catch(()=>{})))));self.skipWaiting()});
 // ลบเฉพาะแคชเก่าของระบบนี้ ไม่แตะของระบบอื่นที่อยู่โดเมนเดียวกัน
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('bun-')&&x!=V).map(x=>caches.delete(x)))));self.clients.claim()});
